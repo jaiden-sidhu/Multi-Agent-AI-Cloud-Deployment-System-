@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 220" role="img" aria-label="Computer and cloud illustration">
+<rect width="550" height="220" rx="9" fill="#eaf1f7"/>
+<rect x="160" y="42" width="230" height="139" rx="9" fill="#233b55"/>
+<rect x="171" y="53" width="208" height="113" rx="3" fill="#ffffff"/>
+<path d="M229 197h92M275 181v16" stroke="#233b55" stroke-width="9" stroke-linecap="round"/>
+<path d="M225 123a22 22 0 0 1 24-25 36 36 0 0 1 66 0 23 23 0 1 1 6 45h-73a22 22 0 0 1-23-20z" fill="#9dc9e4"/>
+</svg>
