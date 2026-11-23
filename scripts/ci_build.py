@@ -10,10 +10,13 @@ import tempfile
 from pathlib import Path
 
 import requests
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 WEBSITE = ROOT / "website"
 OUTPUTS = ROOT / "outputs"
+
+load_dotenv(ROOT / ".env")
 
 
 def release_id(value=None):
@@ -113,11 +116,17 @@ def deploy(current, dry_run=False):
             "CallerReference": f"release-{current}",
         },
     )
+    invalidation_id = invalidation["Invalidation"]["Id"]
+    cloudfront.get_waiter("invalidation_completed").wait(
+        DistributionId=distribution,
+        Id=invalidation_id,
+        WaiterConfig={"Delay": 5, "MaxAttempts": 60},
+    )
     result = {
         "status": "deployed",
         "release_id": current,
         "previous_release": previous,
-        "invalidation_id": invalidation["Invalidation"]["Id"],
+        "invalidation_id": invalidation_id,
     }
     (OUTPUTS / "release.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
