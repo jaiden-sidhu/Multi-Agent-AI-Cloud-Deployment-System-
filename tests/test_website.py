@@ -15,6 +15,14 @@ PAGES = [
 ]
 
 
+def test_developer_accepts_full_website_relative_paths():
+    from agents.developer_agent import normalize_allowed_filename
+
+    assert normalize_allowed_filename("website/index.html") == "index.html"
+    assert normalize_allowed_filename("index.html") == "index.html"
+    assert normalize_allowed_filename("../main.py") is None
+
+
 def test_required_pages_exist():
     """All five required pages must exist."""
     for page in PAGES:
@@ -75,3 +83,9 @@ def test_responsive_viewport():
         assert 'name="viewport"' in html, (
             f"{page} is missing a viewport tag"
         )
+
+
+def test_homepage_introduction():
+    html = (WEBSITE / "index.html").read_text(encoding="utf-8")
+    assert "<p>Practical Technology Solutions for Growing Businesses</p>" in html
+    assert "Your Trusted Partner for Innovative Digital Solutions" not in html

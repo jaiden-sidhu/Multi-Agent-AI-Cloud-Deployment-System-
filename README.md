@@ -1,56 +1,102 @@
-# CSCE 412 Project 5 — SidhuTech Multi-Agent Cloud Website
+# CSCE 412 Project 6 - My CI/CD and Recovery System
 
-A five-page static website deployed on AWS, supported by a custom Python multi-agent system that analyzes requirements, reviews and edits website content, deploys approved changes, verifies security and availability, and assists with failure recovery.
+This repository contains my CSCE 412 Project 6 implementation. I started with
+the five-page SidhuSolutions website and multi-agent system that I built for
+Project 5, then extended it with automated testing, deployment, production
+verification, failure diagnosis, and a bounded rollback process.
 
-**Live website:** https://csce412jaidenssidhu.me/
+The live Project 5 website is still available at:
 
-## Architecture
+**https://csce412jaidenssidhu.me/**
 
-**Website delivery:** Browser → Route 53 DNS → CloudFront (HTTPS / ACM TLS certificate) → private S3 bucket (Origin Access Control).
+## What I Built
 
-- **S3:** `csce412-jaidenssidhu-site` (`us-east-2`), with Block Public Access enabled and no public S3 website endpoint.
-- **CloudFront:** distribution `E2523MYAKFGP7F`, with an S3 REST origin, Origin Access Control (OAC), HTTP-to-HTTPS redirects, and `index.html` as the default root object.
-- **ACM:** public certificate for `csce412jaidenssidhu.me` in `us-east-1` (required for CloudFront).
-- **Route 53:** DNS records for the custom domain, registered through Namecheap.
+My system is designed to keep the static website on AWS secure while reducing
+manual deployment work. A source change is tested before deployment, successful
+files are promoted to S3, CloudFront is invalidated, and the public website is
+checked after the release. If verification fails, I can identify the affected
+release and restore the previous known-good version.
 
-The website includes `index.html`, `about.html`, `services.html`, `projects.html`, `contact.html`, `404.html`, shared CSS/JS, and a client-side interaction. No continuously running backend is required.
+The release flow is:
 
-## Specialized AI agents
+**GitHub -> CodePipeline -> CodeBuild -> S3 -> CloudFront -> live HTTPS website**
 
-| Agent | Responsibility | Main result |
-| --- | --- | --- |
-| Requirements | Interprets the requested change and decomposes it into tasks and risks | `outputs/requirements.json` |
-| Developer | Inspects local HTML/CSS/JS, proposes minimal changes, requests approval, applies validated edits, and reinspects | `outputs/developer.json` |
-| Deployment | Inspects real AWS resources with `boto3`, analyzes configuration, and uploads website files to S3 after human approval | `outputs/deployment.json` |
-| Verification | Performs real HTTP, TLS, S3, ACM, and CloudFront checks and asks the LLM to diagnose observations | `outputs/verification.json` |
-| Pipeline Engineering | Validates the CodePipeline/CodeBuild stages and required automation files | pipeline stage report |
-| Automated Testing | Runs the deterministic pre-deployment test gate and reports machine-readable results | `outputs/test-results.xml` |
-| Failure Diagnosis | Consumes recorded test or production evidence and identifies the affected stage and corrective action | diagnosis result |
-| Recovery Coordination | Identifies the bounded rollback operation and requires approval before recovery | rollback result |
+I kept the normal build and deployment operations deterministic. The agents help
+analyze evidence and coordinate work, but they do not replace the test suite or
+make unrestricted AWS changes.
 
-`main.py` coordinates the agents. They exchange structured Python/JSON results rather than manually copied chatbot responses. Approved tools are located in `tools/`. Agent events and approvals are recorded in `logs/events.jsonl`.
+## My AWS Setup
 
-Project 6 adds [`buildspec.yml`](buildspec.yml), [`scripts/ci_build.py`](scripts/ci_build.py),
-and [`scripts/rollback.py`](scripts/rollback.py). CodePipeline invokes CodeBuild on
-pushes to the deployment branch. Tests run before any deployment; successful commits
-are stored under a release prefix, promoted atomically at the S3 object level, marked
-in `release.json`, and followed by a CloudFront invalidation and public verification.
-See [`ci/pipeline-config.md`](ci/pipeline-config.md) for the setup and least-privilege
-permissions.
+I have continued using the AWS infrastructure created in Project 5:
 
-**Safety:** LLM suggestions are not proof of successful execution. Tool results and deterministic checks are authoritative. File edits and infrastructure changes require human approval. The system uses an allowlist of tools, not arbitrary LLM-generated shell commands.
+- **S3:** `csce412-jaidenssidhu-site` in `us-east-2`
+- **CloudFront:** distribution `E2523MYAKFGP7F`
+- **Origin:** the private S3 REST endpoint
+- **CloudFront access:** Origin Access Control (OAC)
+- **Certificate:** ACM certificate for `csce412jaidenssidhu.me`
+- **DNS:** Route 53 records pointing the domain to CloudFront
+- **Domain registration:** Namecheap
+
+The S3 bucket is not public, static website hosting is not being used, and
+direct object URLs should remain inaccessible. Visitors reach the site through
+CloudFront and HTTPS.
+
+## My CI/CD Files
+
+I added the following Project 6 files:
+
+| File | What I use it for |
+| --- | --- |
+| `buildspec.yml` | Defines the CodeBuild build and test entrypoint |
+| `scripts/ci_build.py` | Runs tests, creates a release ID, deploys, invalidates CloudFront, and verifies production |
+| `scripts/rollback.py` | Restores the previous complete S3 release and verifies recovery |
+| `ci/pipeline-config.md` | Documents the CodePipeline setup and IAM permissions |
+| `tests/test_website.py` | Executes the local website quality checks |
+| `agents/pipeline_agent.py` | Checks that the pipeline files and stages are present |
+| `agents/testing_agent.py` | Runs and interprets the pre-deployment test gate |
+| `agents/diagnosis_agent.py` | Produces evidence-based failure analysis |
+| `agents/recovery_agent.py` | Coordinates the bounded rollback operation |
+
+The pipeline test gate has to pass before deployment is allowed. A successful
+release is copied under `releases/<commit-or-release-id>/` and its active files
+are promoted to the S3 bucket root. I also record the active release and
+previous known-good release in `release.json`.
+
+## My Multi-Agent System
+
+I now have more than five specialized roles across the combined Project 5 and
+Project 6 system:
+
+| Agent | My implementation |
+| --- | --- |
+| Requirements | Reads my request and turns it into structured tasks and risks |
+| Developer | Inspects the website, proposes approved edits, and reinspects the result |
+| Deployment | Checks AWS configuration and uploads only after human approval |
+| Verification | Tests live HTTPS, pages, TLS, S3 privacy, ACM, and CloudFront behavior |
+| Pipeline Engineering | Verifies the Project 6 pipeline files and stage structure |
+| Automated Testing | Runs the website tests and reports machine-readable results |
+| Failure Diagnosis | Uses real test and verification evidence to identify likely root causes |
+| Recovery Coordination | Identifies recovery work and keeps rollback bounded and approved |
+
+The agents exchange structured JSON results through `main.py`, `outputs/`, and
+`logs/events.jsonl`. An LLM can help interpret evidence, but the Python tools
+remain responsible for file checks and AWS operations.
 
 ## Requirements
 
-- Python 3.10 or later
-- AWS CLI v2 and an AWS account/profile permitted to inspect and update the relevant S3 and CloudFront resources
-- An OpenAI API key with access to the selected model (API billing is separate from ChatGPT)
+I use:
+
+- Python 3.10 or newer
+- The project virtual environment
+- AWS CLI v2
+- An AWS profile with limited access to the website bucket and CloudFront
+- An OpenAI API key for agent analysis
 - Internet access
-- Windows PowerShell for the example commands (equivalent shell commands work elsewhere)
+- Windows PowerShell for the commands below
 
-## Local setup
+## Local Setup
 
-From the project root:
+I run these commands from the project directory:
 
 ```powershell
 python -m venv .venv
@@ -61,9 +107,7 @@ Copy-Item .env.example .env
 New-Item -ItemType Directory -Force outputs, logs, evidence
 ```
 
-`botocore[crt]` supports the newer AWS CLI login credential provider in Python. If `pytest` and `botocore[crt]` are needed on every setup, add them to `requirements.txt`.
-
-Edit `.env` (do not commit it):
+I copy the following values into `.env`, then keep that file out of Git:
 
 ```ini
 OPENAI_API_KEY=your_api_key_here
@@ -73,121 +117,218 @@ AWS_REGION=us-east-2
 S3_BUCKET=csce412-jaidenssidhu-site
 CLOUDFRONT_DISTRIBUTION_ID=E2523MYAKFGP7F
 WEBSITE_DOMAIN=csce412jaidenssidhu.me
+DEPLOY_BRANCH=main
+RELEASE_PREFIX=releases
 ```
 
-Select a model actually available to your API account.
+The CloudFront ID above must match the distribution I am actually deploying
+to.
 
-## AWS authentication
-
-Set up an AWS profile using the authentication method allowed by your account. For a personal account with a supported AWS CLI and IAM identity, the browser login flow can be used:
+I authenticate with AWS separately:
 
 ```powershell
 aws login --profile default
 aws sts get-caller-identity
 ```
 
-Check Python access:
+I do not commit credentials or API keys. My agent permissions are limited to
+the website bucket, the target CloudFront distribution, and verification
+operations.
 
-```powershell
-python -c "import boto3; print(boto3.Session(profile_name='default').client('sts').get_caller_identity()['Arn'])"
-```
+## How I Run the System
 
-Do **not** commit credentials, paste secrets into logs, or use an unrestricted root account for agent operations. Keep permissions scoped to the required resources.
-
-## Run the agents
-
-All commands are run from the project root with `.venv` activated.
-
-| Command | Operation |
+| Command | Purpose |
 | --- | --- |
-| `python main.py --mode local` | Run requirements and developer analysis; request approval for proposed local edits |
-| `python main.py --mode inspect` | Run local agents, then read S3/CloudFront configuration without uploading |
-| `python main.py --mode deploy` | Run local agents, inspect AWS, request approval, and upload the website to S3 |
-| `python main.py --mode verify` | Test website responses, HTTPS, S3 privacy, ACM, bucket policy, and CloudFront OAC |
-| `python main.py --mode repair` | Request approval before restoring CloudFront's default root object to `index.html` |
+| `python main.py --mode local` | Run requirements and developer analysis for a local website change |
+| `python main.py --mode inspect` | Inspect the existing AWS configuration without uploading |
+| `python main.py --mode deploy` | Request approval and upload website files to S3 |
+| `python main.py --mode verify` | Check the live HTTPS website and AWS security configuration |
+| `python main.py --mode repair` | Require approval before restoring the CloudFront root object |
+| `python main.py --mode pipeline` | Validate pipeline files and run the local evidence-producing quality gate |
+| `python main.py --mode diagnose` | Analyze an existing verification report |
+| `python main.py --mode rollback` | Show the bounded rollback operation and require explicit approval before it runs |
 
-The high-level request is defined in `main.py` (the `REQUEST` string); update it to describe a task before running `local` or `deploy`.
+For a local change, I update `REQUEST` in `main.py`, run `--mode local`, review
+the Developer Agent's proposed replacements, and approve only the edits I want.
 
-The Developer Agent can propose edits to allowed website files. Review each proposed old/new text replacement before approving it. The Deployment Agent uploads the local `website/` directory; it does not automatically create all AWS infrastructure from scratch.
+## Automated Testing
 
-After a content update, CloudFront may serve cached files. To refresh its cache:
-
-```powershell
-aws cloudfront create-invalidation --distribution-id E2523MYAKFGP7F --paths "/*"
-```
-
-## Verification
+I run the website tests with:
 
 ```powershell
-python main.py --mode verify
+.venv\Scripts\python.exe -m pytest tests -v --junitxml=outputs/test-results.xml
 ```
 
-The verification report records:
+My tests currently verify:
 
-1. HTTPS homepage reachability and all five main pages (expected HTTP 200).
-2. HTTP-to-HTTPS redirect (expected 301/302 with an HTTPS destination).
-3. Custom missing-page response (expected 404).
-4. Anonymous direct S3 object access (expected 403 or another denial).
-5. Live TLS certificate trust, hostname, validity interval, and TLS version.
-6. ACM certificate status and domain coverage.
-7. S3 Block Public Access and the bucket policy's distribution-scoped CloudFront read grant.
-8. CloudFront OAC signing configuration and response headers.
+- All five required website pages exist.
+- Main navigation links point to valid pages.
+- Internal navigation targets exist.
+- CSS, JavaScript, 404, and image assets exist.
+- Required page structure and mobile viewport metadata are present.
+- The services FAQ is wired to its answer and script behavior.
+- A homepage release-ID marker is present.
 
-The S3 policy checker accepts an exact `AWS:SourceArn` match under `StringEquals`, `ArnEquals`, or `ArnLike`. A policy with `ArnLike` and the exact CloudFront distribution ARN is not automatically insecure. Review the recorded evidence rather than relying on the LLM summary alone.
-
-The output includes `status` and per-check pass/fail fields. A successful HTTP response alone does not prove every security property.
-
-Run local tests if present:
+I also run the pipeline quality gate with:
 
 ```powershell
-python -m pytest tests/ -v
+.venv\Scripts\python.exe scripts/ci_build.py --check-only
 ```
 
-## Controlled failure and recovery demonstration
+This performs the same pytest gate and returns a commit-based release ID. The
+JUnit results are written to `outputs/test-results.xml`.
 
-**Only test on your own resources, after saving a healthy baseline.** Changing the distribution can briefly interrupt the website.
+## Deploying a Release
 
-1. Run `python main.py --mode verify`; save the passing JSON report.
-2. In CloudFront, change the default root object from `index.html` to a nonexistent file such as `missing-homepage.html`.
-3. Wait for the distribution to deploy: `aws cloudfront wait distribution-deployed --id E2523MYAKFGP7F`.
-4. Run `python main.py --mode verify` again. The root URL should fail while `/index.html` can still work; the agent should diagnose the mismatched default root object.
-5. Save the failing report and agent logs.
-6. Run `python main.py --mode repair`, inspect the proposed change, and approve restoring `index.html`.
-7. Wait for CloudFront to deploy and rerun verification. Save the recovery report showing the site working again.
+When CodeBuild runs `buildspec.yml`, it executes:
 
-Do not claim recovery succeeded based only on an `update_submitted_wait_for_deployment` response; record a **post-repair passing verification**.
+```text
+python scripts/ci_build.py
+```
 
-## Reproducibility and current limitations
+The script performs the following sequence:
 
-Website deployment, resource inspection, verification, and the specific default-root-object repair can be repeated with the supplied commands. Initial cloud infrastructure was configured using the AWS console and the documented settings below; **a fully automatic infrastructure-from-scratch provisioning tool has not yet been implemented**.
+1. Determines the source commit or configured release ID.
+2. Runs the mandatory pytest suite.
+3. Stops immediately if the tests fail.
+4. Copies the website files to a versioned release prefix.
+5. Promotes the release to the active S3 bucket root.
+6. Updates `release.json`.
+7. Invalidates `/*` in CloudFront.
+8. Requests the public HTTPS domain and compares the release ID.
 
-To recreate the environment manually in a separate, authorized AWS account:
+I have kept deployment and cache invalidation tied to actual AWS calls. The
+script does not report success merely because it reached a later line.
 
-1. Register a domain with Namecheap and create a public Route 53 hosted zone. Delegate the registrar nameservers to Route 53.
-2. Create a private S3 bucket (Block Public Access enabled; static website hosting disabled); upload website files to its root.
-3. Request an ACM public certificate in `us-east-1`, validate it with the ACM-provided Route 53 CNAME, and retain that record for renewals.
-4. Create a CloudFront distribution with the S3 REST origin, OAC with `sigv4`/`always` signing, `index.html` default root, redirect HTTP to HTTPS, custom domain, and the ACM certificate.
-5. Apply a bucket policy granting `s3:GetObject` to `cloudfront.amazonaws.com` scoped to **that specific distribution ARN**. Do not enable public S3 access.
-6. Configure CloudFront custom error responses for missing pages and create the Route 53 alias record pointing the domain to CloudFront.
-7. Populate `.env`, then run inspection, deployment, and verification modes.
+I can test the release logic without AWS writes:
 
-`config/infrastructure.example.json` documents intended settings if present. `scripts/export_infrastructure.py` can capture a read-only snapshot in `evidence/infrastructure_snapshot.json`; this snapshot **documents** a configuration but does not recreate it. The Namecheap domain purchase/delegation and changes requiring approval remain human actions.
+```powershell
+.venv\Scripts\python.exe scripts/ci_build.py --release-id TEST-RELEASE --dry-run
+```
 
-Avoid running any new infrastructure-creation script against the working distribution without a reviewed dry run; duplicate resources may incur charges.
+## Production Verification
 
-## Project layout
+I verify the live deployment with:
+
+```powershell
+.venv\Scripts\python.exe main.py --mode verify
+```
+
+This produces `outputs/verification.json` and checks:
+
+- The custom domain returns 200 over HTTPS.
+- HTTP redirects to HTTPS.
+- All required pages return 200.
+- Missing pages return 404.
+- Direct anonymous S3 access is denied.
+- The TLS certificate is trusted and matches the hostname.
+- ACM reports an issued certificate.
+- S3 public access blocks are enabled.
+- The bucket policy is scoped to the expected CloudFront distribution.
+- CloudFront uses OAC signing and has the expected viewer policy.
+
+I treat all of these checks as the verification result, not just whether the
+homepage happens to load.
+
+## Rollback and Recovery
+
+Before recovery can happen, I keep a known-good release in the versioned S3
+release prefix and record it in `release.json`. The first release is the
+baseline; later successful deployments record the previous release.
+
+I inspect recovery readiness with:
+
+```powershell
+.venv\Scripts\python.exe main.py --mode rollback
+```
+
+When I need to perform the actual rollback, I run:
+
+```powershell
+.venv\Scripts\python.exe scripts/rollback.py
+```
+
+The script:
+
+1. Reads the active and previous release IDs.
+2. Copies every file from the previous release prefix back to the S3 root.
+3. Updates `release.json`.
+4. Invalidates the CloudFront cache.
+5. Requests the public domain again.
+6. Requires the previous release-ID marker to be visible before reporting success.
+
+I keep this operation bounded to the recorded previous release. It does not
+accept arbitrary infrastructure instructions or generate unrestricted AWS
+changes.
+
+## My Controlled Failure Test
+
+For my recovery demonstration, I save a known-good verification report and then
+create one controlled failure. I have used the existing CloudFront default root
+object as a safe example:
+
+1. Run `python main.py --mode verify` and save the passing report.
+2. Change the CloudFront default root object to a nonexistent file.
+3. Wait for CloudFront deployment.
+4. Run verification again.
+5. Save the failing evidence and diagnosis.
+6. Run the approved repair or rollback flow.
+7. Wait for the change and rerun verification.
+
+I only record recovery as successful after the public website passes a
+post-repair verification.
+
+## Project 6 Evidence
+
+I keep generated evidence outside Git where possible:
+
+```text
+evidence/
+outputs/
+logs/
+```
+
+For Project 6 submission, I plan to preserve sanitized copies of:
+
+- The GitHub push and pipeline execution
+- CodeBuild build and test logs
+- JUnit test results
+- S3 deployment and release manifests
+- CloudFront invalidation output
+- Live production verification
+- The deliberate failed validation
+- Agent communication and failure diagnosis
+- The rollback and post-recovery verification
+
+I remove credentials and unnecessary AWS account details before using these
+files in my report or demonstration.
+
+## What Is and Is Not Yet Automated
+
+The website, agents, tests, verification, release script, and bounded recovery
+script are implemented in this repository. I also have the existing Project 5
+S3, CloudFront, Route 53, and ACM infrastructure.
+
+At the end of my AWS testing, no CodePipeline or CodeBuild project was
+configured in my account yet, and no `release.json` existed in S3. Because of
+that, the remaining setup work is to create the GitHub source connection,
+CodePipeline, and CodeBuild project, then prove the GitHub push and AWS release
+experiments end to end.
+
+## Project Layout
 
 ```text
 Project5/
-├── agents/                 # Requirements, developer, deployment, verification
-├── tools/                  # Approved website, AWS, HTTP, and security functions
-├── website/                # HTML, CSS, JS and images
-├── tests/                  # Local tests, including test_website.py
-├── scripts/                # Agent-run wrappers and AWS inspection/export tools
-├── config/                 # Intended infrastructure settings (if present)
-├── evidence/               # Sanitized reports selected for submission
-├── outputs/                # Generated results (gitignored)
-├── logs/                   # Agent actions and approvals (gitignored)
+├── agents/                 # My requirements, developer, AWS, verification, and Project 6 agents
+├── tools/                  # Website, AWS, HTTP, and security helpers
+├── website/                # The five-page static website
+├── tests/                  # pytest checks
+├── scripts/                # Deployment, verification, CI, and rollback tools
+├── ci/                     # Pipeline documentation
+├── evidence/               # Sanitized submission evidence
+├── outputs/                # Generated reports (gitignored)
+├── logs/                   # Agent events and approvals (gitignored)
+├── buildspec.yml
 ├── main.py
 ├── requirements.txt
 ├── .env.example
@@ -195,14 +336,21 @@ Project5/
 └── README.md
 ```
 
-## Evidence and submission
+## Submission and Demonstration
 
-For the course submission, preserve **real, sanitized** evidence of task assignment, agent communication, tool execution, approvals, successful security checks, a controlled failure, diagnosis, correction, and recovery. Representative files can be copied from `outputs/` and `logs/` into `evidence/` after removing sensitive details.
+For the course submission, I will share the private GitHub repository with the
+instructors and TAs, submit my technical PDF report, and preserve the working
+HTTPS website until grading is complete.
 
-The project deliverables also include a **private GitHub repository** (add instructors/TAs as collaborators), a technical PDF report with cloud and agent architecture diagrams, a three-minute demonstration/live demo as directed by the course, and the HTTPS website URL. Keep the website available until grading is complete.
+My report and demonstration cover:
 
-## AI use and limitations
-
-OpenAI's API is used for task analysis, website improvement suggestions, infrastructure interpretation, and failure diagnosis. Python functions execute approved file and AWS operations. Agent output must be checked against actual evidence; an LLM can make incorrect claims, and not all potential infrastructure problems are automatically recoverable. The project does not train or fine-tune a model.
-
-Do not commit `.env`, AWS credentials, API keys, or unsanitized logs.
+- The CI/CD architecture
+- The agent architecture
+- Automated testing
+- Release identification and CloudFront cache handling
+- Failure detection and rollback
+- The successful release experiment
+- The failed pre-deployment experiment
+- The post-deployment failure and recovery experiment
+- My AI usage and engineering decisions
+- Lessons learned

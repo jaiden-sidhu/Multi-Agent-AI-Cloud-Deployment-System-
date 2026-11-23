@@ -16,8 +16,11 @@ REQUEST = """
 Update the existing website content, not just its deployment configuration.
 
 Required content changes:
-1. Repair the second quick question on the services page ("How do I contact support?") so that the hidden text correctly appears when the question is clicked.
-Currently, clicking the question does not reveal the answer, which is a usability issue. Ensure that the answer text is properly linked to the question and that it toggles visibility as expected.
+1. Update the homepage introduction on website/index.html.
+Replace the exact paragraph "Your Trusted Partner for Innovative Digital Solutions"
+with "Practical Technology Solutions for Growing Businesses".
+2. Preserve the existing SidhuSolutions brand, navigation, styling, FAQ behavior,
+and all other website content.
 
 Deployment requirements:
 - Upload only after the local content checks pass and the deployment decision
