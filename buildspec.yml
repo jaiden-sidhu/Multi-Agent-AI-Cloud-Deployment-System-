@@ -1,0 +1,16 @@
+version: 0.2
+
+phases:
+  build:
+    commands:
+      - python scripts/ci_build.py
+
+reports:
+  website-tests:
+    files:
+      - outputs/test-results.xml
+    file-format: JUNITXML
+artifacts:
+  files:
+    - outputs/**/*
+    - website/**/*

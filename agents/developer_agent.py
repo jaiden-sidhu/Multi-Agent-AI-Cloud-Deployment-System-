@@ -65,6 +65,18 @@ ALLOWED_FILES = {
 }
 
 
+def normalize_allowed_filename(filename):
+    """Accept the full website-relative path returned by the LLM."""
+    if not isinstance(filename, str):
+        return None
+    parts = filename.replace("\\", "/").split("/")
+    if len(parts) == 2 and parts[0] == "website":
+        parts = parts[1:]
+    if len(parts) != 1:
+        return None
+    return parts[0] if parts[0] in ALLOWED_FILES else None
+
+
 def read_website_files():
     """Read approved website files for the LLM."""
 
@@ -85,7 +97,7 @@ def read_website_files():
 def apply_edit(edit):
     """Apply an approved text replacement to a website file."""
 
-    filename = edit["file"]
+    filename = normalize_allowed_filename(edit["file"])
     old_text = edit["old_text"]
     new_text = edit["new_text"]
 
