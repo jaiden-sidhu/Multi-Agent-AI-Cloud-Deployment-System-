@@ -15,7 +15,7 @@ A five-page static website deployed on AWS, supported by a custom Python multi-a
 
 The website includes `index.html`, `about.html`, `services.html`, `projects.html`, `contact.html`, `404.html`, shared CSS/JS, and a client-side interaction. No continuously running backend is required.
 
-## Four AI agents
+## Specialized AI agents
 
 | Agent | Responsibility | Main result |
 | --- | --- | --- |
@@ -23,8 +23,20 @@ The website includes `index.html`, `about.html`, `services.html`, `projects.html
 | Developer | Inspects local HTML/CSS/JS, proposes minimal changes, requests approval, applies validated edits, and reinspects | `outputs/developer.json` |
 | Deployment | Inspects real AWS resources with `boto3`, analyzes configuration, and uploads website files to S3 after human approval | `outputs/deployment.json` |
 | Verification | Performs real HTTP, TLS, S3, ACM, and CloudFront checks and asks the LLM to diagnose observations | `outputs/verification.json` |
+| Pipeline Engineering | Validates the CodePipeline/CodeBuild stages and required automation files | pipeline stage report |
+| Automated Testing | Runs the deterministic pre-deployment test gate and reports machine-readable results | `outputs/test-results.xml` |
+| Failure Diagnosis | Consumes recorded test or production evidence and identifies the affected stage and corrective action | diagnosis result |
+| Recovery Coordination | Identifies the bounded rollback operation and requires approval before recovery | rollback result |
 
 `main.py` coordinates the agents. They exchange structured Python/JSON results rather than manually copied chatbot responses. Approved tools are located in `tools/`. Agent events and approvals are recorded in `logs/events.jsonl`.
+
+Project 6 adds [`buildspec.yml`](buildspec.yml), [`scripts/ci_build.py`](scripts/ci_build.py),
+and [`scripts/rollback.py`](scripts/rollback.py). CodePipeline invokes CodeBuild on
+pushes to the deployment branch. Tests run before any deployment; successful commits
+are stored under a release prefix, promoted atomically at the S3 object level, marked
+in `release.json`, and followed by a CloudFront invalidation and public verification.
+See [`ci/pipeline-config.md`](ci/pipeline-config.md) for the setup and least-privilege
+permissions.
 
 **Safety:** LLM suggestions are not proof of successful execution. Tool results and deterministic checks are authoritative. File edits and infrastructure changes require human approval. The system uses an allowlist of tools, not arbitrary LLM-generated shell commands.
 

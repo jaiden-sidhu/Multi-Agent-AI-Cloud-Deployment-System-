@@ -24,18 +24,34 @@ if (header) {
   });
 }
 
-const toggle = document.getElementById('faq-toggle');
-const answer = document.getElementById('faq-answer');
+const faqItems = [
+  {
+    toggle: document.getElementById('faq-toggle'),
+    answer: document.getElementById('faq-answer'),
+    defaultText: 'Do you offer website hosting?',
+    hideText: 'Hide hosting answer'
+  },
+  {
+    toggle: document.getElementById('faq-toggle-2'),
+    answer: document.getElementById('faq-answer-2'),
+    defaultText: 'How do I contact support?',
+    hideText: 'Hide support answer'
+  }
+];
 
-if (toggle && answer) {
-  toggle.addEventListener('click', () => {
-    answer.hidden = !answer.hidden;
-    toggle.setAttribute('aria-expanded', String(!answer.hidden));
-    toggle.textContent = answer.hidden
-      ? 'Do you offer website hosting?'
-      : 'Hide hosting answer';
-  });
+if (faqItems[1].toggle && faqItems[1].answer) {
+  faqItems[1].toggle.setAttribute('aria-controls', 'faq-answer-2');
 }
+
+faqItems.forEach(({ toggle, answer, defaultText, hideText }) => {
+  if (toggle && answer) {
+    toggle.addEventListener('click', () => {
+      answer.hidden = !answer.hidden;
+      toggle.setAttribute('aria-expanded', String(!answer.hidden));
+      toggle.textContent = answer.hidden ? defaultText : hideText;
+    });
+  }
+});
 
 const contactForm = document.getElementById('contact-form');
 const formStatus = document.getElementById('form-status');
