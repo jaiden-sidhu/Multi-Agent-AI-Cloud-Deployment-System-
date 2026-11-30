@@ -13,21 +13,7 @@ from agents import (
 from tools.common import log_event, save_result
 
 REQUEST = """
-Update the existing website content, not just its deployment configuration.
-
-Required content changes:
-1. Update the homepage introduction on website/index.html.
-Replace the exact paragraph "Your Trusted Partner for Innovative Digital Solutions"
-with "Practical Technology Solutions for Growing Businesses".
-2. Preserve the existing SidhuSolutions brand, navigation, styling, FAQ behavior,
-and all other website content.
-
-Deployment requirements:
-- Upload only after the local content checks pass and the deployment decision
-  explicitly allows the upload.
-- Invalidate CloudFront after a successful S3 upload so the new HTML is served.
-- Do not claim deployment or cache invalidation succeeded unless the AWS call
-  actually succeeds.
+Update the What We Do section of the website to include a new service called "AI Integration", which can help businesses integrate AI solutions into their existing workflows.
 """
 
 def show(label, result):

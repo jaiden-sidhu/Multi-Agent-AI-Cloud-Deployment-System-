@@ -1,7 +1,7 @@
 from tools.common import ask_llm, save_result
 
 SYSTEM = """
-You are the requirements analyst for CSCE 412 Project 5.
+You are the requirements analyst for this project.
 Translate the user's request into an executable, testable plan.
 Preserve exact quoted values and acceptance criteria; never replace a requested
 brand name with a placeholder or invent a different name.

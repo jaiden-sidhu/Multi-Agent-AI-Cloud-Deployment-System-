@@ -83,9 +83,3 @@ def test_responsive_viewport():
         assert 'name="viewport"' in html, (
             f"{page} is missing a viewport tag"
         )
-
-
-def test_homepage_introduction():
-    html = (WEBSITE / "index.html").read_text(encoding="utf-8")
-    assert "<p>Practical Technology Solutions for Growing Businesses</p>" in html
-    assert "Your Trusted Partner for Innovative Digital Solutions" not in html
