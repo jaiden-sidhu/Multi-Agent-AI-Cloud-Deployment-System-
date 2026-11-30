@@ -15,6 +15,10 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 WEBSITE = ROOT / "website"
 OUTPUTS = ROOT / "outputs"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.content_types import content_type_for
 
 load_dotenv(ROOT / ".env")
 
@@ -90,24 +94,33 @@ def deploy(current, dry_run=False):
         for source in staging.rglob("*"):
             if source.is_file():
                 relative = source.relative_to(staging).as_posix()
-                s3.upload_file(str(source), bucket, f"releases/{current}/{relative}")
+                s3.upload_file(
+                    str(source),
+                    bucket,
+                    f"releases/{current}/{relative}",
+                    ExtraArgs={"ContentType": content_type_for(relative)},
+                )
                 uploaded.append(relative)
         if previous:
+            previous_manifest_key = "previous-release.json"
             s3.put_object(
-                Bucket=bucket, Key="previous-release.json",
+                Bucket=bucket, Key=previous_manifest_key,
                 Body=json.dumps({"release_id": previous}).encode(),
-                ContentType="application/json",
+                ContentType=content_type_for(previous_manifest_key),
             )
         for relative in uploaded:
             s3.copy_object(
                 Bucket=bucket,
                 CopySource={"Bucket": bucket, "Key": f"releases/{current}/{relative}"},
                 Key=relative,
+                ContentType=content_type_for(relative),
+                MetadataDirective="REPLACE",
             )
+        release_manifest_key = "release.json"
         s3.put_object(
-            Bucket=bucket, Key="release.json",
+            Bucket=bucket, Key=release_manifest_key,
             Body=json.dumps({"release_id": current, "previous_release": previous}).encode(),
-            ContentType="application/json",
+            ContentType=content_type_for(release_manifest_key),
         )
     invalidation = cloudfront.create_invalidation(
         DistributionId=distribution,

@@ -1,10 +1,10 @@
 import os
-import mimetypes
 import uuid
 from pathlib import Path
 import boto3
 from botocore.exceptions import ClientError
 from .common import ROOT, log_event
+from .content_types import content_type_for
 
 
 def aws_client(service):
@@ -65,8 +65,12 @@ def upload_website():
     for file in sorted((ROOT / 'website').rglob('*')):
         if not file.is_file(): continue
         key = file.relative_to(ROOT / 'website').as_posix()
-        typ = mimetypes.guess_type(key)[0] or 'application/octet-stream'
-        s3.upload_file(str(file), bucket, key, ExtraArgs={'ContentType': typ})
+        s3.upload_file(
+            str(file),
+            bucket,
+            key,
+            ExtraArgs={'ContentType': content_type_for(key)},
+        )
         uploaded.append(key)
     result = {'bucket': bucket, 'objects': uploaded, 'count': len(uploaded)}
     log_event('deployment', 'tool:upload_website', result)

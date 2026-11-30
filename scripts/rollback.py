@@ -3,12 +3,19 @@
 import argparse
 import json
 import os
+import sys
 
 import requests
 from dotenv import load_dotenv
 from pathlib import Path
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.content_types import content_type_for
+
+load_dotenv(ROOT / ".env")
 
 
 def main():
@@ -42,11 +49,14 @@ def main():
                 Bucket=bucket,
                 CopySource={"Bucket": bucket, "Key": item["Key"]},
                 Key=key,
+                ContentType=content_type_for(key),
+                MetadataDirective="REPLACE",
             )
+        release_manifest_key = "release.json"
         s3.put_object(
-            Bucket=bucket, Key="release.json",
+            Bucket=bucket, Key=release_manifest_key,
             Body=json.dumps({"release_id": previous}).encode(),
-            ContentType="application/json",
+            ContentType=content_type_for(release_manifest_key),
         )
         invalidation = session.client("cloudfront").create_invalidation(
             DistributionId=distribution,
