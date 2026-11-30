@@ -1,7 +1,13 @@
 version: 0.2
 
 phases:
+  install:
+    runtime-versions:
+      python: 3.11
+    commands:
+      - python -m pip install --disable-pip-version-check -r requirements-ci.txt
   build:
+    on-failure: ABORT
     commands:
       - python scripts/ci_build.py
 

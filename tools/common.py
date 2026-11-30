@@ -3,14 +3,9 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
-from openai import OpenAI
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = os.getenv('OPENAI_MODEL')
-
-if not MODEL:
-    raise RuntimeError('Set OPENAI_MODEL in .env first')
 
 def log_event(agent, action, details):
     path = ROOT / 'logs' / 'events.jsonl'
@@ -27,15 +22,20 @@ def save_result(filename, data):
 
 
 def ask_llm(agent, system, payload, required):
+    model = os.getenv('OPENAI_MODEL')
+    if not model:
+        raise RuntimeError('Set OPENAI_MODEL in .env first')
     if not os.getenv('OPENAI_API_KEY'):
         raise RuntimeError('Set OPENAI_API_KEY in .env first')
+    from openai import OpenAI
+
     messages = [
         {'role': 'system', 'content': system + '\nReturn only one JSON object.'},
         {'role': 'user', 'content': json.dumps(payload, default=str)}
     ]
     for attempt in range(2):
         response = OpenAI().chat.completions.create(
-            model=MODEL, messages=messages,
+            model=model, messages=messages,
             response_format={'type': 'json_object'})
         try:
             result = json.loads(response.choices[0].message.content)
