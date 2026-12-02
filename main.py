@@ -14,7 +14,7 @@ from agents import (
 from tools.common import log_event, save_result
 
 REQUEST = """
-Update the What We Do section of the website to include a new service called "AI Integration", which can help businesses integrate AI solutions into their existing workflows.
+Add "24-17" to the homepage header tagline next to "Welcome to SidhuSolutions." Change nothing else
 """
 
 def show(label, result):
