@@ -52,7 +52,7 @@ I added the following Project 6 files:
 | `scripts/rollback.py` | Restores the previous complete S3 release and verifies recovery |
 | `ci/pipeline-config.md` | Documents the CodePipeline setup and IAM permissions |
 | `tests/test_website.py` | Executes the local website quality checks |
-| `agents/pipeline_agent.py` | Checks that the pipeline files and stages are present |
+| `agents/pipeline_agent.py` | Checks pipeline files, runs the test gate, and commits/pushes approved changes to GitHub |
 | `agents/testing_agent.py` | Runs and interprets the pre-deployment test gate |
 | `agents/diagnosis_agent.py` | Produces evidence-based failure analysis |
 | `agents/recovery_agent.py` | Coordinates the bounded rollback operation |
@@ -117,8 +117,10 @@ AWS_REGION=us-east-2
 S3_BUCKET=bucket_name_here
 CLOUDFRONT_DISTRIBUTION_ID=cloudfront_id_here
 WEBSITE_DOMAIN=csce412jaidenssidhu.me
-DEPLOY_BRANCH=main
+DEPLOY_BRANCH=website-changes
 RELEASE_PREFIX=releases
+GIT_REMOTE=origin2
+GIT_BRANCH=website-changes
 ```
 
 The CloudFront ID above must match the distribution I am actually deploying
@@ -145,11 +147,26 @@ operations.
 | `python main.py --mode verify` | Check the live HTTPS website and AWS security configuration |
 | `python main.py --mode repair` | Require approval before restoring the CloudFront root object |
 | `python main.py --mode pipeline` | Validate pipeline files and run the local evidence-producing quality gate |
+| `python main.py --mode publish --commit-message "Describe the change"` | Test changes, request approval, then commit and push to the configured CodePipeline source branch |
 | `python main.py --mode diagnose` | Analyze an existing verification report |
 | `python main.py --mode rollback` | Show the bounded rollback operation and require explicit approval before it runs |
 
 For a local change, I update `REQUEST` in `main.py`, run `--mode local`, review
 the Developer Agent's proposed replacements, and approve only the edits I want.
+
+To publish reviewed working-tree changes through the Pipeline Engineering
+Agent, I run:
+
+```powershell
+.venv\Scripts\python.exe main.py --mode publish --commit-message "Describe the change"
+```
+
+The agent checks the configured branch and `origin2` repository, runs the
+Automated Testing Agent, lists the files it plans to include, and asks for
+explicit approval before committing and pushing. It refuses to publish
+credential/key files or push if tests fail. A successful push to
+`website-changes` triggers the AWS CodePipeline Source stage; the pipeline's
+separate production approval gate still applies.
 
 ## Automated Testing
 

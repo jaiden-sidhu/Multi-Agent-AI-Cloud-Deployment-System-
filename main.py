@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from agents import (
     requirements_agent,
     developer_agent,
@@ -25,8 +26,13 @@ def main():
     parser.add_argument(
         '--mode',
         choices=['local', 'inspect', 'deploy', 'verify', 'repair',
-                 'pipeline', 'diagnose', 'rollback'],
+                 'pipeline', 'publish', 'diagnose', 'rollback'],
         default='local',
+    )
+    parser.add_argument('--commit-message')
+    parser.add_argument('--git-remote', default=os.getenv('GIT_REMOTE', 'origin2'))
+    parser.add_argument(
+        '--git-branch', default=os.getenv('GIT_BRANCH', 'website-changes')
     )
     args = parser.parse_args()
     if args.mode == 'repair':
@@ -57,6 +63,19 @@ def main():
         show('Automated Testing agent', testing)
         show('Recovery Coordination agent', recovery)
         print('\nPipeline evidence saved to outputs/pipeline.json')
+        return
+    if args.mode == 'publish':
+        if not args.commit_message:
+            parser.error('--commit-message is required with --mode publish')
+        result = pipeline_agent.publish(
+            args.commit_message,
+            remote=args.git_remote,
+            branch=args.git_branch,
+        )
+        show('Pipeline Engineering publish workflow', result)
+        if result['status'] != 'pushed':
+            raise SystemExit(1)
+        print('GitHub push completed; the configured CodePipeline should start automatically.')
         return
     if args.mode == 'diagnose':
         path = 'outputs/verification.json'

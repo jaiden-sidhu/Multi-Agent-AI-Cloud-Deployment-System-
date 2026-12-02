@@ -1,10 +1,8 @@
 # AWS CodePipeline setup
 
 This repository is prepared for a GitHub-triggered CodePipeline in
-`us-east-2`. The pipeline should deploy the `newagents` branch of
+`us-east-2`. The pipeline deploys the `website-changes` branch of
 `jaiden-sidhu/csce-412-project-6` to the existing private S3 website bucket.
-Creating AWS resources is a separate, billable account change; this guide does
-not mean that a live pipeline has already been provisioned.
 
 The pipeline uses separate test and production-deployment CodeBuild projects:
 
@@ -165,8 +163,8 @@ policies, then review the resulting role policies rather than attaching
    write to the website bucket or invalidate CloudFront.
 6. In the source stage, select **GitHub (via GitHub App / CodeConnections)**,
    choose the `project6-github` connection, repository
-   `jaiden-sidhu/csce-412-project-6`, and branch `newagents`.
-7. Configure a **push** trigger for `newagents`. Do not add a pull-request
+   `jaiden-sidhu/csce-412-project-6`, and branch `website-changes`.
+7. Configure a **push** trigger for `website-changes`. Do not add a pull-request
    trigger unless pull requests should also run the pipeline.
 8. Add a **Test** stage with a CodeBuild action:
    - Project: `project6-website-test`
@@ -197,7 +195,7 @@ branch (replace the region, account, and connection UUID):
     "StringEquals": {
       "codeconnections:FullRepositoryId": "jaiden-sidhu/csce-412-project-6",
       "codeconnections:ProviderAction": "read",
-      "codeconnections:BranchName": "newagents"
+      "codeconnections:BranchName": "website-changes"
     }
   }
 }
@@ -239,15 +237,24 @@ aws codepipeline get-pipeline --name project6-website-pipeline --region us-east-
 aws codepipeline list-pipeline-executions --pipeline-name project6-website-pipeline --region us-east-2
 ```
 
-Make a harmless reviewed commit on `newagents` and verify that it starts a new
+Make a harmless reviewed commit on `website-changes` and verify that it starts a new
 execution. Check the source revision, test report, approval decision,
 deployment release ID, CloudFront invalidation completion, and public
 verification before describing the integration as demonstrated.
 
-## Current status
+## Publish a reviewed change through the Pipeline Engineering Agent
 
-The repository includes both buildspecs and the deterministic deployment
-script. CodePipeline, CodeBuild, the GitHub connection, IAM roles, and the
-artifact bucket must still be created and authorized in the AWS account. Until
-the first real execution passes all stages, describe the integration as
-configured in code but not yet demonstrated through a live AWS pipeline.
+From the project root on the `website-changes` branch, run:
+
+```powershell
+.venv\Scripts\python.exe main.py --mode publish --commit-message "Describe the change"
+```
+
+The agent validates the pipeline files, confirms the current branch and
+`origin2` points to the expected Project 6 repository, lists changed files,
+and runs the Automated Testing Agent. If tests pass, it asks for explicit
+approval, stages only the listed changes, commits them, and pushes to
+`origin2/website-changes` without force. Protected credential/key files are
+rejected. The successful push triggers CodePipeline; its production manual
+approval remains a separate step. The result is saved to
+`outputs/pipeline-publish.json` and `logs/events.jsonl`.
