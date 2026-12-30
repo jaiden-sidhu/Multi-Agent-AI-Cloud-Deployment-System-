@@ -1,4 +1,4 @@
-"""Read-only security checks for CSCE 412 Project 5."""
+"""Read-only security checks for the configured website infrastructure."""
 import json
 import os
 import socket

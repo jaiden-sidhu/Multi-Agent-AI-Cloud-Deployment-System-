@@ -1,4 +1,4 @@
-"""Export read-only AWS infrastructure configuration for CSCE 412.
+"""Export a read-only snapshot of the configured website infrastructure.
 
 Run from project root with .env values populated. Requires boto3 and python-dotenv.
 Does not create, change, or delete any AWS resources.
@@ -18,7 +18,7 @@ bucket = os.environ['S3_BUCKET']
 distribution_id = os.environ['CLOUDFRONT_DISTRIBUTION_ID']
 domain = os.environ['WEBSITE_DOMAIN'].strip().lower()
 profile = os.getenv('AWS_PROFILE', 'default')
-region = os.getenv('AWS_REGION', 'us-east-2')
+region = os.getenv('AWS_REGION') or None
 session = boto3.Session(profile_name=profile, region_name=region)
 s3 = session.client('s3')
 cf = session.client('cloudfront')

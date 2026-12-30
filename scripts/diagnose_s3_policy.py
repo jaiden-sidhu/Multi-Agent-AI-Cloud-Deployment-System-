@@ -6,7 +6,7 @@ from pathlib import Path
 import boto3
 
 load_dotenv(Path(__file__).resolve().parents[1] / '.env')
-s = boto3.Session(profile_name=os.getenv('AWS_PROFILE','default'), region_name=os.getenv('AWS_REGION','us-east-2'))
+s = boto3.Session(profile_name=os.getenv('AWS_PROFILE','default'), region_name=os.getenv('AWS_REGION') or None)
 s3 = s.client('s3')
 bucket = os.environ['S3_BUCKET']
 policy = json.loads(s3.get_bucket_policy(Bucket=bucket)['Policy'])

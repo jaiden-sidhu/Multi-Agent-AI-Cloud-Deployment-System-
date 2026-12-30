@@ -7,7 +7,6 @@ from agents import testing_agent
 from tools.common import approve, log_event, save_result
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_REPOSITORY = "jaiden-sidhu/csce-412-project-6"
 PROTECTED_NAMES = {
     ".aws",
     ".env",
@@ -60,7 +59,9 @@ def _protected_paths(paths):
     return protected
 
 
-def _is_expected_remote(remote_url):
+def _is_expected_remote(remote_url, expected_repository):
+    if not expected_repository:
+        return False
     normalized = remote_url.strip()
     if normalized.startswith("git@github.com:"):
         repository = normalized.split(":", 1)[1]
@@ -68,7 +69,7 @@ def _is_expected_remote(remote_url):
         repository = urlsplit(normalized).path.lstrip("/")
     if repository.endswith(".git"):
         repository = repository[:-4]
-    return repository == EXPECTED_REPOSITORY
+    return repository == expected_repository
 
 
 def _record_publish_result(result):
@@ -98,8 +99,9 @@ def run():
 
 
 def publish(commit_message, remote=None, branch=None):
-    remote = remote or os.getenv("GIT_REMOTE", "origin2")
-    branch = branch or os.getenv("GIT_BRANCH", "website-changes")
+    remote = remote or os.getenv("GIT_REMOTE", "origin")
+    branch = branch or os.getenv("GIT_BRANCH", "main")
+    expected_repository = os.getenv("EXPECTED_REPOSITORY", "").strip()
 
     if not commit_message or not commit_message.strip():
         return _record_publish_result({
@@ -131,12 +133,12 @@ def publish(commit_message, remote=None, branch=None):
     remote_url = _git("remote", "get-url", remote)
     if (
         remote_url.returncode
-        or not _is_expected_remote(remote_url.stdout)
+        or not _is_expected_remote(remote_url.stdout, expected_repository)
     ):
         return _record_publish_result({
             "agent": "Pipeline Engineering",
             "status": "blocked",
-            "reason": "The configured Git remote is not the expected Project 6 repository.",
+            "reason": "The configured Git remote does not match EXPECTED_REPOSITORY.",
             "remote": remote,
             "remote_url": remote_url.stdout.strip(),
             "error": remote_url.stderr.strip() or None,
@@ -176,7 +178,7 @@ def publish(commit_message, remote=None, branch=None):
 
     confirmation = (
         f"Commit the listed files and push to {remote}/{branch}? "
-        "This push will trigger AWS CodePipeline."
+        "This push may trigger the configured CI/CD pipeline."
     )
     if not approve(confirmation):
         return _record_publish_result({

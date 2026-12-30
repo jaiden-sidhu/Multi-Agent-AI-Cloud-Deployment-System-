@@ -14,7 +14,7 @@ from agents import (
 from tools.common import log_event, save_result
 
 REQUEST = """
-Add "24-17" to the homepage header tagline next to "Welcome to SidhuSolutions." Change nothing else
+Add a brief personal introduction to the homepage. Change nothing else.
 """
 
 def show(label, result):
@@ -30,9 +30,9 @@ def main():
         default='local',
     )
     parser.add_argument('--commit-message')
-    parser.add_argument('--git-remote', default=os.getenv('GIT_REMOTE', 'origin2'))
+    parser.add_argument('--git-remote', default=os.getenv('GIT_REMOTE', 'origin'))
     parser.add_argument(
-        '--git-branch', default=os.getenv('GIT_BRANCH', 'website-changes')
+        '--git-branch', default=os.getenv('GIT_BRANCH', 'main')
     )
     args = parser.parse_args()
     if args.mode == 'repair':

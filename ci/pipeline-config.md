@@ -1,260 +1,142 @@
-# AWS CodePipeline setup
+# Reusable CI/CD setup
 
-This repository is prepared for a GitHub-triggered CodePipeline in
-`us-east-2`. The pipeline deploys the `website-changes` branch of
-`jaiden-sidhu/csce-412-project-6` to the existing private S3 website bucket.
+This guide describes one way to connect the repository to a managed pipeline.
+It contains placeholders only. Replace them with resources from an account and
+domain you control before creating or changing anything.
 
-The pipeline uses separate test and production-deployment CodeBuild projects:
+The sample pipeline uses separate test and deployment build projects:
 
 ```text
-GitHub push
-  -> Source (CodeConnections)
-  -> Test (buildspec-test.yml; no production write permissions)
+Git push
+  -> Source connection
+  -> Test (buildspec-test.yml; no website-write permissions)
   -> Manual approval
-  -> Deploy and verify (buildspec.yml; pytest runs again before any S3 write)
+  -> Deploy and verify (buildspec.yml)
 ```
 
-The production CodeBuild action calls `scripts/ci_build.py`. That script
-creates the versioned S3 release, promotes its files to the bucket root,
-updates `release.json`, invalidates CloudFront, waits for invalidation
-completion, and verifies the public website. Do not add a separate S3 deploy
-action: it would bypass the release manifest and verification logic.
+The deployment build runs `scripts/ci_build.py`, which tests the site, saves a
+versioned release, promotes its files to the active bucket, updates
+`release.json`, invalidates the delivery cache, and verifies the configured
+hostname. Do not add a separate upload action that bypasses this release flow.
 
-## 1. Confirm the AWS account and region
+## Before setup
 
-In PowerShell, confirm the active credentials before changing AWS resources:
+Choose and record your own:
 
-```powershell
-aws sts get-caller-identity --profile default
-aws configure get region --profile default
-```
+- Cloud account and region
+- Source repository and branch
+- Private website bucket
+- Delivery distribution and hostname
+- Pipeline artifact bucket
 
-Use the intended account and **US East (Ohio), `us-east-2`**, for the
-CodeConnections connection, CodePipeline, CodeBuild projects, and artifact
-bucket. The existing website bucket is `csce412-jaidenssidhu-site`. The
-CloudFront distribution is `E2523MYAKFGP7F`, and the public hostname is
-`csce412jaidenssidhu.me`.
+Use a local credential profile or role for manual setup. Never place access
+keys, secret keys, Git tokens, account numbers, or resource-specific values in
+source files. For a managed build, use its service role instead of local
+credentials.
 
-## 2. Connect the private GitHub repository
+## Source connection
 
-1. In the AWS Console, switch to `us-east-2`.
-2. Open **Developer Tools > Settings > Connections** (the menu may appear as
-   **Settings > Connections**).
-3. Choose **Create connection**, select **GitHub**, and name it
-   `project6-github`.
-4. Choose **Connect to GitHub** and complete the AWS GitHub App installation.
-   Grant the app access to the private `jaiden-sidhu/csce-412-project-6`
-   repository.
-5. Return to AWS and finish creating the connection.
-6. Confirm the connection status is **Available**. A connection left in
-   **Pending** cannot retrieve source; the GitHub authorization must be
-   completed in the console.
+Create a source connection for the repository you control and grant it access
+only to that repository. Select the branch you want to publish, typically
+`main`. Do not put a personal access token in a buildspec or repository.
 
-Do not put a GitHub personal access token in the buildspec, repository, or
-CodeBuild environment.
+## Artifact storage and build projects
 
-## 3. Create a separate artifact bucket
+Create a dedicated, private artifact bucket in the pipeline's region. Keep
+public access blocked, enable encryption and versioning, and do not use this
+bucket as the website origin.
 
-CodePipeline needs an artifact bucket distinct from the website bucket.
+Create two build projects with pipeline-provided source and artifact settings:
 
-1. Open **Amazon S3** in `us-east-2` and create a globally unique bucket, for
-   example `csce412-project6-pipeline-artifacts-<unique-suffix>`.
-2. Keep **Block all public access** enabled.
-3. Keep default encryption enabled (SSE-S3 is sufficient for a same-account
-   pipeline) and enable bucket versioning.
-4. Do not configure this bucket as a website or use it as the CloudFront
-   origin.
-
-The pipeline service role and both CodeBuild roles will need limited access to
-this artifact bucket. The CodeBuild roles need the permissions required to
-read the input artifact and publish their output artifacts.
-
-## 4. Create two CodeBuild projects
-
-Create both projects in `us-east-2`. For each project:
-
-1. Open **CodeBuild > Build projects > Create build project**.
-2. Set **Source provider** to **CodePipeline** and **Artifacts** to
-   **CodePipeline**.
-3. Select a managed Linux image that supports Python 3.11 (for example,
-   `aws/codebuild/standard:7.0`), with **Privileged** disabled.
-4. Set the buildspec to the file indicated below.
-5. Use a CodeBuild service role. Do not give the test role permissions to
-   write to the website bucket or create CloudFront invalidations.
-
-Create these projects:
-
-| Project name | Buildspec | Permissions |
+| Project | Buildspec | Permissions |
 | --- | --- | --- |
-| `project6-website-test` | `buildspec-test.yml` | Logs and pipeline artifacts only |
-| `project6-website-deploy` | `buildspec.yml` | Logs, pipeline artifacts, website release writes, CloudFront invalidations |
+| `website-test` | `buildspec-test.yml` | Logs and pipeline artifacts only |
+| `website-deploy` | `buildspec.yml` | Logs, artifacts, website release writes, cache invalidations |
 
-Set these non-secret environment variables on **both** projects:
+Use a managed Linux image with the Python version required by
+`requirements-ci.txt`. The test role must not be able to write to the website
+bucket or change the delivery distribution.
+
+Set these non-secret environment variables on the projects that need them:
 
 | Name | Value |
 | --- | --- |
-| `S3_BUCKET` | `csce412-jaidenssidhu-site` |
-| `CLOUDFRONT_DISTRIBUTION_ID` | `E2523MYAKFGP7F` |
-| `WEBSITE_DOMAIN` | `csce412jaidenssidhu.me` |
+| `S3_BUCKET` | `<website-bucket>` |
+| `CLOUDFRONT_DISTRIBUTION_ID` | `<distribution-id>` |
+| `WEBSITE_DOMAIN` | `<site-hostname>` |
 
-The projects run in `us-east-2`, so CodeBuild supplies the AWS region to the
-AWS SDK. Do not set `AWS_PROFILE` in CodeBuild; the project service role is the
-credential source. No OpenAI key is needed for deterministic build, test, or
-deployment commands.
+Do not set `AWS_PROFILE` in a managed build; its service role provides
+credentials. Configure the build region through the project environment.
 
-### Limit the deployment project's AWS permissions
+## Least-privilege deployment permissions
 
-The deployment CodeBuild role requires CloudWatch Logs and artifact-bucket
-permissions in addition to the website permissions below. Scope the artifact
-permissions to the dedicated artifact bucket; do not grant account-wide S3 or
-CloudFront access.
-
-Add a policy to the **deployment project role** and replace the example values
-with the actual bucket, account, and distribution identifiers:
+Grant the deployment role only the permissions needed for its artifact bucket,
+website bucket, and delivery distribution. For example, replace the placeholders
+below with your own resource identifiers and review the actions before use:
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ReadReleaseManifestAndSnapshots",
+      "Sid": "ReadReleaseSnapshots",
       "Effect": "Allow",
       "Action": ["s3:GetObject"],
       "Resource": [
-        "arn:aws:s3:::csce412-jaidenssidhu-site/release.json",
-        "arn:aws:s3:::csce412-jaidenssidhu-site/releases/*"
+        "arn:aws:s3:::<website-bucket>/release.json",
+        "arn:aws:s3:::<website-bucket>/releases/*"
       ]
     },
     {
-      "Sid": "WriteWebsiteAndReleaseManifest",
+      "Sid": "WriteWebsiteFiles",
       "Effect": "Allow",
       "Action": ["s3:PutObject"],
-      "Resource": "arn:aws:s3:::csce412-jaidenssidhu-site/*"
+      "Resource": "arn:aws:s3:::<website-bucket>/*"
     },
     {
-      "Sid": "InvalidateAndCheckWebsiteDistribution",
+      "Sid": "InvalidateDeliveryCache",
       "Effect": "Allow",
       "Action": [
         "cloudfront:CreateInvalidation",
         "cloudfront:GetInvalidation"
       ],
-      "Resource": "arn:aws:cloudfront::<account-id>:distribution/E2523MYAKFGP7F"
+      "Resource": "arn:aws:cloudfront::<account-id>:distribution/<distribution-id>"
     }
   ]
 }
 ```
 
-The test project's role must not receive the policy above. Both roles still
-need narrowly scoped permissions for their own CloudWatch log group and the
-pipeline artifact bucket. Let the AWS console create service-role trust
-policies, then review the resulting role policies rather than attaching
-`AdministratorAccess`.
+The build roles also need narrowly scoped permissions for their own log groups
+and the artifact bucket. Avoid broad administrator policies.
 
-## 5. Create the CodePipeline
+## Pipeline stages
 
-1. Open **CodePipeline > Pipelines > Create pipeline** in `us-east-2`.
-2. Name it `project6-website-pipeline`.
-3. Choose pipeline type **V2** and execution mode **QUEUED** so releases are
-   processed in order.
-4. Use the dedicated artifact bucket from step 3.
-5. Let the wizard create a pipeline service role, then review its permissions.
-   It needs to use the one GitHub connection, read/write pipeline artifacts,
-   and start the two named CodeBuild projects. Do not grant it permission to
-   write to the website bucket or invalidate CloudFront.
-6. In the source stage, select **GitHub (via GitHub App / CodeConnections)**,
-   choose the `project6-github` connection, repository
-   `jaiden-sidhu/csce-412-project-6`, and branch `website-changes`.
-7. Configure a **push** trigger for `website-changes`. Do not add a pull-request
-   trigger unless pull requests should also run the pipeline.
-8. Add a **Test** stage with a CodeBuild action:
-   - Project: `project6-website-test`
-   - Input artifact: the GitHub source artifact
-   - Output artifact: `TestEvidence`
-9. Add a **Manual approval** stage after Test. This ensures a passing test
-   does not itself mutate production. Approve only after reviewing the source
-   commit and test result.
-10. Add a **DeployAndVerify** stage with a CodeBuild action:
-    - Project: `project6-website-deploy`
-    - Input artifact: the same GitHub source artifact
-    - Use the project's default `buildspec.yml`
-    - Output artifact: `ReleaseEvidence`
-11. Review the pipeline and create it.
+Create a pipeline with these stages:
 
-### Scope the GitHub connection permission
+1. **Source:** select your source connection, repository, and branch.
+2. **Test:** run `website-test` and publish its test report.
+3. **Approval:** review the source revision and passing test result.
+4. **Deploy and verify:** run `website-deploy`; it runs tests again before
+   writing website files.
 
-The pipeline service role needs `codeconnections:UseConnection` on the
-specific connection ARN. Restrict its use to the required repository and
-branch (replace the region, account, and connection UUID):
+The pipeline role should be able to use only the selected source connection,
+read/write pipeline artifacts, and start the two build projects. It should not
+have direct website-write permissions.
 
-```json
-{
-  "Effect": "Allow",
-  "Action": "codeconnections:UseConnection",
-  "Resource": "arn:aws:codeconnections:us-east-2:<account-id>:connection/<connection-id>",
-  "Condition": {
-    "StringEquals": {
-      "codeconnections:FullRepositoryId": "jaiden-sidhu/csce-412-project-6",
-      "codeconnections:ProviderAction": "read",
-      "codeconnections:BranchName": "website-changes"
-    }
-  }
-}
-```
+## Verify and publish
 
-Use the connection ARN prefix shown by AWS; older connections may use
-`codestar-connections` in the ARN. Restrict the resource to that one ARN.
+Confirm the source revision and test report before approving deployment.
+Review the release evidence and verify that the live site passes the configured
+checks. Do not treat a failed deployment step as proof that the previous site
+was restored; inspect the report and use the bounded rollback flow when needed.
 
-## 6. Run a safe first execution
-
-1. Start with a commit that does not change website content, or use the latest
-   existing commit on `newagents`.
-2. In CodePipeline, confirm the **Source** stage identifies the expected
-   repository, branch, and commit.
-3. Confirm **Test** passes and the CodeBuild report publishes JUnit results
-   from `outputs/test-results.xml`.
-4. Approve the manual approval action only after checking the commit and
-   results.
-5. Confirm **DeployAndVerify** succeeds. It reruns pytest before writing to
-   S3, then deploys, invalidates CloudFront, waits for the invalidation, and
-   checks the public release marker.
-6. Review the `ReleaseEvidence` artifact and CodeBuild logs. The website S3
-   bucket must remain private.
-
-After setup, a push to `newagents` starts the pipeline. A failed Test stage
-cannot reach approval or deployment. A failed DeployAndVerify action is not
-proof that production was restored: if the deployment already wrote objects,
-review the verification evidence, run diagnosis, and perform the separately
-approved bounded rollback with `scripts/rollback.py`. Confirm the public
-release marker after recovery.
-
-## 7. Verify configuration and trigger behavior
-
-From PowerShell:
+The local publish agent can also push a reviewed change:
 
 ```powershell
-aws codeconnections list-connections --region us-east-2
-aws codepipeline get-pipeline --name project6-website-pipeline --region us-east-2
-aws codepipeline list-pipeline-executions --pipeline-name project6-website-pipeline --region us-east-2
+python main.py --mode publish --commit-message "Describe the change"
 ```
 
-Make a harmless reviewed commit on `website-changes` and verify that it starts a new
-execution. Check the source revision, test report, approval decision,
-deployment release ID, CloudFront invalidation completion, and public
-verification before describing the integration as demonstrated.
-
-## Publish a reviewed change through the Pipeline Engineering Agent
-
-From the project root on the `website-changes` branch, run:
-
-```powershell
-.venv\Scripts\python.exe main.py --mode publish --commit-message "Describe the change"
-```
-
-The agent validates the pipeline files, confirms the current branch and
-`origin2` points to the expected Project 6 repository, lists changed files,
-and runs the Automated Testing Agent. If tests pass, it asks for explicit
-approval, stages only the listed changes, commits them, and pushes to
-`origin2/website-changes` without force. Protected credential/key files are
-rejected. The successful push triggers CodePipeline; its production manual
-approval remains a separate step. The result is saved to
-`outputs/pipeline-publish.json` and `logs/events.jsonl`.
+Set `EXPECTED_REPOSITORY` to your repository's `owner/name`, and set
+`GIT_REMOTE` and `GIT_BRANCH` to the intended push target. The agent checks the
+remote, runs tests, lists the files, and asks for approval before committing
+and pushing.

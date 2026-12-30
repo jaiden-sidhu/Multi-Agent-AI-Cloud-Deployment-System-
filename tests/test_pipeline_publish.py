@@ -11,10 +11,13 @@ def _success(returncode=0, stdout="", stderr=""):
 
 def _configure_publish(monkeypatch, git_responses, changed_paths=None):
     calls = []
+    monkeypatch.setenv("EXPECTED_REPOSITORY", "example-owner/personal-site")
+    monkeypatch.setenv("GIT_REMOTE", "origin")
+    monkeypatch.setenv("GIT_BRANCH", "main")
     default_responses = {
-        ("branch", "--show-current"): _success(stdout="website-changes\n"),
-        ("remote", "get-url", "origin2"): _success(
-            stdout="https://github.com/jaiden-sidhu/csce-412-project-6.git\n"
+        ("branch", "--show-current"): _success(stdout="main\n"),
+        ("remote", "get-url", "origin"): _success(
+            stdout="https://github.com/example-owner/personal-site.git\n"
         ),
         ("diff", "--cached", "--name-only", "-z"): _success(
             stdout="website/index.html\0"
@@ -49,9 +52,9 @@ def _configure_publish(monkeypatch, git_responses, changed_paths=None):
 
 def test_publish_runs_tests_then_approves_commits_and_pushes(monkeypatch):
     git_responses = {
-        ("branch", "--show-current"): _success(stdout="website-changes\n"),
-        ("remote", "get-url", "origin2"): _success(
-            stdout="https://github.com/jaiden-sidhu/csce-412-project-6.git\n"
+        ("branch", "--show-current"): _success(stdout="main\n"),
+        ("remote", "get-url", "origin"): _success(
+            stdout="https://github.com/example-owner/personal-site.git\n"
         ),
         ("diff", "--cached", "--name-only", "-z"): _success(
             stdout="website/index.html\0"
@@ -80,7 +83,7 @@ def test_publish_runs_tests_then_approves_commits_and_pushes(monkeypatch):
     assert calls[-3:] == [
         ("commit", "-m", "Publish website update"),
         ("rev-parse", "HEAD"),
-        ("push", "origin2", "website-changes"),
+        ("push", "origin", "main"),
     ]
 
 
@@ -108,8 +111,8 @@ def test_publish_blocks_unexpected_remote(monkeypatch):
     _configure_publish(
         monkeypatch,
         {
-            ("branch", "--show-current"): _success(stdout="website-changes\n"),
-            ("remote", "get-url", "origin2"): _success(
+            ("branch", "--show-current"): _success(stdout="main\n"),
+            ("remote", "get-url", "origin"): _success(
                 stdout="https://github.com/someone-else/project.git\n"
             ),
         },
@@ -118,16 +121,26 @@ def test_publish_blocks_unexpected_remote(monkeypatch):
     result = pipeline_agent.publish("Wrong remote")
 
     assert result["status"] == "blocked"
-    assert "not the expected Project 6 repository" in result["reason"]
+    assert "does not match EXPECTED_REPOSITORY" in result["reason"]
+
+
+def test_publish_requires_expected_repository_configuration(monkeypatch):
+    _configure_publish(monkeypatch, {})
+    monkeypatch.delenv("EXPECTED_REPOSITORY")
+
+    result = pipeline_agent.publish("Publish website update")
+
+    assert result["status"] == "blocked"
+    assert "does not match EXPECTED_REPOSITORY" in result["reason"]
 
 
 def test_publish_blocks_protected_files(monkeypatch):
     _configure_publish(
         monkeypatch,
         {
-            ("branch", "--show-current"): _success(stdout="website-changes\n"),
-            ("remote", "get-url", "origin2"): _success(
-                stdout="https://github.com/jaiden-sidhu/csce-412-project-6.git\n"
+            ("branch", "--show-current"): _success(stdout="main\n"),
+            ("remote", "get-url", "origin"): _success(
+                stdout="https://github.com/example-owner/personal-site.git\n"
             ),
         },
         changed_paths=[".env"],

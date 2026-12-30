@@ -3,12 +3,12 @@ from pathlib import Path
 from tools.common import ask_llm, approve, save_result, ROOT
 from tools.site import inspect_website
 
-REQUIRED_BRAND = "SidhuSolutions"
+REQUIRED_BRAND = "Your Name"
 FORBIDDEN_BRANDS = ("YourCompanyName", "SimpleTech")
 REQUIRED_HOMEPAGE_TEXT = (
-    "About SidhuSolutions",
-    "SidhuSolutions is a technology organization focused on helping small businesses build a strong online presence.",
-    "Our mission is to make reliable digital tools approachable, affordable, and easy to maintain.",
+    "About me",
+    "I'm Your Name, and I enjoy building practical, accessible digital experiences.",
+    "My goal is to make thoughtful work that is easy to use and maintain.",
 )
 
 SYSTEM = """
@@ -200,7 +200,7 @@ def required_edits():
     homepage = website / "index.html"
     content = homepage.read_text(encoding="utf-8")
     if any(required not in content for required in REQUIRED_HOMEPAGE_TEXT):
-        marker = "<h2>What we do</h2>"
+        marker = "<h2>What I do</h2>"
         addition = (
             f'{marker}\n'
             f'<h2>{REQUIRED_HOMEPAGE_TEXT[0].removeprefix("About ")}</h2>\n'
@@ -212,7 +212,7 @@ def required_edits():
                 "file": "index.html",
                 "old_text": marker,
                 "new_text": addition,
-                "reason": "Add the required organization information to the homepage.",
+                "reason": "Add the required personal introduction to the homepage.",
             })
     return edits
 

@@ -15,12 +15,12 @@ if (header) {
     themeToggle.textContent = isDark ? 'Use light theme' : 'Use dark theme';
   };
 
-  setTheme(localStorage.getItem('sidhusolutions-theme') === 'dark');
+  setTheme(localStorage.getItem('personal-site-theme') === 'dark');
 
   themeToggle.addEventListener('click', () => {
     const isDark = !page.classList.contains('dark-theme');
     setTheme(isDark);
-    localStorage.setItem('sidhusolutions-theme', isDark ? 'dark' : 'light');
+    localStorage.setItem('personal-site-theme', isDark ? 'dark' : 'light');
   });
 }
 
@@ -28,14 +28,14 @@ const faqItems = [
   {
     toggle: document.getElementById('faq-toggle'),
     answer: document.getElementById('faq-answer'),
-    defaultText: 'Do you offer website hosting?',
-    hideText: 'Hide hosting answer'
+    defaultText: 'What are you learning now?',
+    hideText: 'Hide learning answer'
   },
   {
     toggle: document.getElementById('faq-toggle-2'),
     answer: document.getElementById('faq-answer-2'),
-    defaultText: 'How do I contact support?',
-    hideText: 'Hide support answer'
+    defaultText: 'How can I get in touch?',
+    hideText: 'Hide contact answer'
   }
 ];
 
